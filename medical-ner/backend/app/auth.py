@@ -1,23 +1,25 @@
-import os
 from datetime import datetime, timedelta, timezone
-from typing import Optional
 
-from fastapi import Depends, HTTPException, status
+import bcrypt
+import jwt
+from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError, jwt
-from passlib.context import CryptContext
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import User
 
-SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "dev-secret-key-change-in-production")
+# Tokens are signed with the configured SECRET_KEY (.env / docker-compose).
+# Previously this read an unset JWT_SECRET_KEY and fell back to a hard-coded
+# public string, so anyone could forge tokens.
+SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 VALID_ROLES = {"admin", "chuyen_gia", "reviewer"}
+BCRYPT_MAX_BYTES = 72
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer_scheme = HTTPBearer()
 
 
@@ -49,11 +51,24 @@ def has_role(user: User, role: str) -> bool:
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    raw = password.encode("utf-8")
+    if len(raw) > BCRYPT_MAX_BYTES:
+        # bcrypt only uses the first 72 bytes; refuse instead of silently truncating.
+        # Vietnamese characters take 2-3 bytes each in UTF-8.
+        raise HTTPException(status_code=400, detail="Mật khẩu quá dài (tối đa 72 byte UTF-8)")
+    return bcrypt.hashpw(raw, bcrypt.gensalt()).decode("ascii")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
-    return pwd_context.verify(plain, hashed)
+    if not plain or not hashed:
+        return False
+    # Hashes created by the old passlib/bcrypt stack silently used only the first
+    # 72 bytes, so verify the same prefix to keep existing accounts working.
+    raw = plain.encode("utf-8")[:BCRYPT_MAX_BYTES]
+    try:
+        return bcrypt.checkpw(raw, hashed.encode("ascii"))
+    except ValueError:
+        return False  # malformed / non-bcrypt hash
 
 
 def create_access_token(data: dict) -> str:
@@ -70,10 +85,10 @@ async def get_current_user(
     token = credentials.credentials
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id: str = payload.get("sub")
-        if not user_id:
-            raise HTTPException(status_code=401, detail="Token không hợp lệ")
-    except JWTError:
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Token không hợp lệ") from None
+    user_id = payload.get("sub")
+    if not user_id or not isinstance(user_id, str):
         raise HTTPException(status_code=401, detail="Token không hợp lệ")
 
     result = await db.execute(select(User).where(User.id == user_id))
