@@ -9,6 +9,7 @@ plan_coding.md
 /*.doc
 /*.md
 !README.md
+!README.vi.md
 
 # ─── Python ──────────────────────────────────────────────────────────────────
 __pycache__/
