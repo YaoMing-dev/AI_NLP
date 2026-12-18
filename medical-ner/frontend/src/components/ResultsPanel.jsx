@@ -47,7 +47,7 @@ const ResultsPanel = ({ results }) => {
         corrected_entities: s.entities
       }));
 
-      const response = await submitFeedback({ corrections });
+      await submitFeedback({ corrections });
       setSaveStatus('saved');
       
       // Auto-hide success message and exit annotation mode after 3s

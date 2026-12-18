@@ -18,7 +18,7 @@ export function expandToWordBoundaries(text, start, end) {
     // Whitespace
     if (/\s/.test(char)) return true;
     // Common punctuation (các dấu này không phải là phần của từ)
-    if (/[.,!?;:()[\]{}<>\/\-–—*+=#&@$%^~`|\\"]/.test(char)) return true;
+    if (/[.,!?;:()[\]{}<>/\-–—*+=#&@$%^~`|\\"]/.test(char)) return true;
     return false;
   };
 
@@ -74,7 +74,6 @@ export function getExpandedSelection(textRef, range, fullText) {
   beforeRange.setEnd(range.startContainer, range.startOffset);
 
   const rawStart = beforeRange.toString().length;
-  const rawEnd = rawStart + rawText.length;
 
   // Trim and calculate trim offsets
   const trimmed = rawText.trim();

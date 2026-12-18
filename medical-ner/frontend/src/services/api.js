@@ -18,14 +18,20 @@ api.interceptors.request.use((config) => {
         config.headers.Authorization = `Bearer ${access_token}`;
       }
     }
-  } catch {}
+  } catch {
+    // Ignore malformed stored session; request goes out unauthenticated.
+  }
   return config;
 });
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const isLoginRequest = error.config?.url?.includes('/api/auth/login');
+    const hadSession = Boolean(error.config?.headers?.Authorization);
+    // Only an expired/invalid session should force a logout; a failed login must
+    // reach the caller so the form can show "wrong username or password".
+    if (error.response?.status === 401 && hadSession && !isLoginRequest) {
       localStorage.removeItem('auth_user');
       window.location.reload();
     }

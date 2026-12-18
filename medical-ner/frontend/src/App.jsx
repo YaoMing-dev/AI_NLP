@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeText, analyzeUrl, getLabelingNotifications } from './services/api';
 import { useAuth } from './contexts/AuthContext';
 import Header from './components/Header';
@@ -40,7 +40,7 @@ function App() {
           .filter(Boolean)),
     [user?.roles, user?.role]
   );
-  const hasRole = (roleName) => roles.includes(roleName);
+  const hasRole = useCallback((roleName) => roles.includes(roleName), [roles]);
   const notificationReadStorageKey = useMemo(
     () => `labeling_read_notifications_${user?.user_id || 'anonymous'}`,
     [user?.user_id]
@@ -65,7 +65,7 @@ function App() {
       tabs.push({ id: 'labeling', label: 'Labeling' });
     }
     return tabs;
-  }, [roles]);
+  }, [hasRole]);
 
   const allowedTabIds = useMemo(() => roleTabConfig.map((t) => t.id), [roleTabConfig]);
 
@@ -86,7 +86,7 @@ function App() {
     getLabelingNotifications(12)
       .then((data) => setNotifications(data || []))
       .catch(() => setNotifications([]));
-  }, [roles, user?.user_id]);
+  }, [hasRole, user?.user_id]);
 
   useEffect(() => {
     if (!hasRole('chuyen_gia')) return;
@@ -97,7 +97,7 @@ function App() {
     } catch {
       setReadNotificationKeys([]);
     }
-  }, [notificationReadStorageKey, roles]);
+  }, [notificationReadStorageKey, hasRole]);
 
   useEffect(() => {
     if (!hasRole('chuyen_gia')) return;
@@ -106,7 +106,7 @@ function App() {
     } catch {
       // Ignore localStorage write errors.
     }
-  }, [readNotificationKeys, notificationReadStorageKey, roles]);
+  }, [readNotificationKeys, notificationReadStorageKey, hasRole]);
 
   const notificationItems = useMemo(
     () => notifications.map((item) => {

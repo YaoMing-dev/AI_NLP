@@ -14,7 +14,7 @@ function normalizeKey(value) {
 }
 
 function stemFromPath(pathOrName) {
-  const name = (pathOrName || '').split(/[\\\/]/).pop() || '';
+  const name = (pathOrName || '').split(/[\\/]/).pop() || '';
   return name.replace(/\.(txt|pipe)$/i, '');
 }
 
@@ -136,12 +136,12 @@ export default function DataListPage() {
             file_name: txtFile.name,
             relative_path: relativePath,
             clean_text: txtContent,
-            folder_name: relativePath.split(/[\\\/]/)[0] || '',
+            folder_name: relativePath.split(/[\\/]/)[0] || '',
             annotations,
           });
           continue;
         }
-        importedRows.push({ ...matched, clean_text: txtContent, import_file_name: txtFile.name, import_annotations_count: annotations.length, import_folder_name: relativePath.split(/[\\\/]/)[0] || '' });
+        importedRows.push({ ...matched, clean_text: txtContent, import_file_name: txtFile.name, import_annotations_count: annotations.length, import_folder_name: relativePath.split(/[\\/]/)[0] || '' });
         if (annotations.length > 0) importedAnnotations[matched.article_id] = annotations;
       }
       let createdRows = [];
