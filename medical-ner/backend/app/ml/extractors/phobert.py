@@ -3,12 +3,15 @@ from typing import List
 
 from .base import BaseExtractor, Entity
 
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+MODEL_PATH = BACKEND_DIR / "models" / "phobert-medical" / "final_model"
+
 
 class PhoBERTExtractor(BaseExtractor):
     """PhoBERT-based NER extractor using fine-tuned model"""
 
     def _initialize(self):
-        model_path = Path("models/phobert-medical/final_model")
+        model_path = MODEL_PATH
 
         if not model_path.exists():
             print(f"[PhoBERT] Model not found at {model_path}")
@@ -40,6 +43,8 @@ class PhoBERTExtractor(BaseExtractor):
         try:
             results = self._pipeline(text)
             entities = []
+            text_lower = text.lower()
+            cursor = 0  # results are in text order; search forward so repeats get their own span
             for result in results:
                 start = result.get('start')
                 end = result.get('end')
@@ -52,7 +57,9 @@ class PhoBERTExtractor(BaseExtractor):
                     word = raw.replace('@@', '').strip()
                     if not word:
                         continue
-                    start = text.lower().find(word.lower())
+                    start = text_lower.find(word.lower(), cursor)
+                    if start == -1:
+                        start = text_lower.find(word.lower())
                     if start == -1:
                         continue
                     end = start + len(word)
@@ -61,6 +68,7 @@ class PhoBERTExtractor(BaseExtractor):
                         while end < len(text) and text[end] not in (' ', '\n', '\t'):
                             end += 1
                     word = text[start:end]
+                cursor = max(cursor, end)
 
                 entity = Entity(
                     text=word,

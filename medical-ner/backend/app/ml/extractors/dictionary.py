@@ -4,12 +4,14 @@ from typing import List, Dict
 
 from .base import BaseExtractor, Entity
 
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+
 
 class DictionaryExtractor(BaseExtractor):
     """Dictionary-based exact entity matching"""
 
     def _initialize(self):
-        dict_dir = Path("data/dicts")
+        dict_dir = BACKEND_DIR / "data" / "dicts"
         self.dictionaries: Dict[str, List[str]] = {}
 
         dict_files = {
@@ -32,6 +34,16 @@ class DictionaryExtractor(BaseExtractor):
                     ]
                 self.dictionaries[entity_type] = terms
 
+        # Compile once (longest term first). Matching runs case-insensitively on the
+        # original text so offsets stay valid even if lower() changes string length.
+        self._compiled = {
+            entity_type: [
+                (term, re.compile(r'\b' + re.escape(term) + r'\b', re.IGNORECASE))
+                for term in sorted(set(terms), key=len, reverse=True)
+            ]
+            for entity_type, terms in self.dictionaries.items()
+        }
+
         if self.dictionaries:
             self._is_available = True
             total_terms = sum(len(t) for t in self.dictionaries.values())
@@ -42,12 +54,10 @@ class DictionaryExtractor(BaseExtractor):
             return []
 
         entities = []
-        text_lower = text.lower()
 
-        for entity_type, terms in self.dictionaries.items():
-            for term in sorted(terms, key=len, reverse=True):  # Longest match first
-                pattern = r'\b' + re.escape(term) + r'\b'
-                for match in re.finditer(pattern, text_lower):
+        for entity_type, compiled in self._compiled.items():
+            for term, pattern in compiled:  # Longest match first
+                for match in pattern.finditer(text):
                     entity = Entity(
                         text=text[match.start():match.end()],
                         normalized_text=term,

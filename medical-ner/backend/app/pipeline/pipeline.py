@@ -1,4 +1,4 @@
-from typing import List, Dict
+from typing import Dict
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 

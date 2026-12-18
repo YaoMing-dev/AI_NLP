@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.database import get_db
 from app.models.user import User
-from app.auth import hash_password, verify_password, create_access_token, get_current_user, parse_roles
+from app.auth import verify_password, create_access_token, get_current_user, parse_roles
 
 router = APIRouter()
 

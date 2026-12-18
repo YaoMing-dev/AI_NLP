@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict
 
 from transformers import (
     AutoModelForTokenClassification,
@@ -86,18 +86,25 @@ class PhoBERTNERTrainer:
         })
 
     def _get_word_ids_slow(self, words: list, input_ids: list) -> list:
-        """Manual word_ids for slow tokenizers (PhoBERT SentencePiece)."""
-        word_ids = [None]  # CLS
+        """Manual word_ids for slow tokenizers (PhoBERT BPE), mirroring
+        [CLS] subwords... [SEP] [PAD]... including truncation.
+
+        When the sentence is truncated the tokenizer still ends with [SEP]; the
+        old version kept a word index at that position, so [SEP] was trained
+        with a real entity label.
+        """
+        n_special_tail = 1  # [SEP]
+        content = []
         for word_idx, word in enumerate(words):
             subwords = self.tokenizer.tokenize(word) or [self.tokenizer.unk_token]
-            word_ids.extend([word_idx] * len(subwords))
-        word_ids.append(None)  # SEP
+            content.extend([word_idx] * len(subwords))
 
-        if len(word_ids) >= len(input_ids):
-            word_ids = word_ids[: len(input_ids)]
-        else:
-            word_ids.extend([None] * (len(input_ids) - len(word_ids)))
-        return word_ids
+        pad_id = self.tokenizer.pad_token_id
+        n_real = sum(1 for t in input_ids if t != pad_id) if pad_id is not None else len(input_ids)
+        max_content = max(n_real - 1 - n_special_tail, 0)  # minus [CLS] and [SEP]
+        word_ids = [None] + content[:max_content] + [None]
+        word_ids.extend([None] * (len(input_ids) - len(word_ids)))
+        return word_ids[: len(input_ids)]
 
     def tokenize_and_align_labels(self, examples):
         """Tokenize and align BIO labels — only the first subword of each word
@@ -113,7 +120,10 @@ class PhoBERTNERTrainer:
         labels = []
         for i, label in enumerate(examples["tags"]):
             input_ids = tokenized_inputs["input_ids"][i]
-            word_ids = self._get_word_ids_slow(examples["tokens"][i], input_ids)
+            if getattr(tokenized_inputs, "is_fast", False):
+                word_ids = tokenized_inputs.word_ids(batch_index=i)
+            else:
+                word_ids = self._get_word_ids_slow(examples["tokens"][i], input_ids)
 
             label_ids = []
             previous_word_idx = None
@@ -173,12 +183,12 @@ class PhoBERTNERTrainer:
         predictions = np.argmax(predictions, axis=2)
 
         true_predictions = [
-            [self.LABELS[pred] for (pred, lbl) in zip(prediction, label) if lbl != -100]
-            for prediction, label in zip(predictions, labels)
+            [self.LABELS[pred] for (pred, lbl) in zip(prediction, label, strict=True) if lbl != -100]
+            for prediction, label in zip(predictions, labels, strict=True)
         ]
         true_labels = [
-            [self.LABELS[lbl] for (pred, lbl) in zip(prediction, label) if lbl != -100]
-            for prediction, label in zip(predictions, labels)
+            [self.LABELS[lbl] for (pred, lbl) in zip(prediction, label, strict=True) if lbl != -100]
+            for prediction, label in zip(predictions, labels, strict=True)
         ]
 
         return {
@@ -219,7 +229,6 @@ class PhoBERTNERTrainer:
             save_strategy="epoch",
             load_best_model_at_end=True,
             metric_for_best_model="f1",
-            logging_dir=str(output_dir / "logs"),
             logging_steps=50,
             save_total_limit=3,
             fp16=torch.cuda.is_available(),
@@ -231,7 +240,7 @@ class PhoBERTNERTrainer:
             train_dataset=tokenized_train,
             eval_dataset=tokenized_val,
             data_collator=data_collator,
-            tokenizer=self.tokenizer,
+            processing_class=self.tokenizer,
             compute_metrics=self.compute_metrics,
             class_weights=class_weights,
         )

@@ -27,7 +27,6 @@ import sys
 import os
 from pathlib import Path
 from typing import List, Dict, Optional
-from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -35,8 +34,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.database import AsyncSessionLocal
 from app.models.label_submission import LabelSubmission
-from app.models.label_annotation import LabelAnnotation
-from app.models.article import Article
 
 
 class AnnotationExporter:
@@ -179,7 +176,7 @@ class AnnotationExporter:
             label = row['label']
             labels[label] = labels.get(label, 0) + 1
 
-        print(f"\nEntity types:")
+        print("\nEntity types:")
         for label in sorted(labels.keys()):
             print(f"  {label}: {labels[label]}")
 

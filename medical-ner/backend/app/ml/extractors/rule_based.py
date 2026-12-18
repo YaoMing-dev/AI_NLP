@@ -1,7 +1,12 @@
 import re
-from typing import List, Dict
+from typing import List, Dict, Pattern
 
 from .base import BaseExtractor, Entity
+
+# "bệnh" followed by these words is not a disease mention:
+# bệnh nhân/nhi (patient), bệnh viện (hospital), bệnh án (medical record),
+# bệnh sử (history), bệnh phòng (ward).
+_NOT_DISEASE_AFTER_BENH = r'(?!(?:nhân|nhi|viện|án|sử|phòng)\b)'
 
 
 class RuleBasedExtractor(BaseExtractor):
@@ -11,24 +16,24 @@ class RuleBasedExtractor(BaseExtractor):
         self.patterns: Dict[str, List[str]] = {
             'DISEASE': [
                 r'\bviêm\s+\w+',
-                r'\bbệnh\s+\w+(?:\s+\w+)?',
+                r'\bbệnh\s+' + _NOT_DISEASE_AFTER_BENH + r'\w+(?:\s+\w+)?',
                 r'\b\w+\s+mãn tính',
                 r'\b\w+\s+cấp tính',
                 r'\bung thư\s+\w+',
                 r'\b\w+\s+ác tính',
             ],
             'SYMPTOM': [
-                r'\bsốt\s+(?:cao|nhẹ)?',
+                r'\bsốt(?:\s+(?:cao|nhẹ))?\b',
                 r'\bđau\s+\w+',
                 r'\bbuồn nôn',
                 r'\bchóng mặt',
                 r'\bmệt mỏi',
-                r'\bho\s+(?:khan|có đờm)?',
+                r'\bho(?:\s+(?:khan|có đờm))?\b',
             ],
             'TREATMENT': [
-                r'\bphẫu thuật\s+\w*',
-                r'\bhóa\s+trị(?:liệu)?',
-                r'\bxạ\s+trị(?:liệu)?',
+                r'\bphẫu thuật(?:\s+\w+)?',
+                r'\bhóa\s+trị(?:\s+liệu)?\b',
+                r'\bxạ\s+trị(?:\s+liệu)?\b',
                 r'\bvật lý\s+trị liệu',
                 r'\bđiều trị\s+\w+',
             ],
@@ -37,6 +42,10 @@ class RuleBasedExtractor(BaseExtractor):
                 r'\b\w+cillin\b',
                 r'\bvitamin\s+[A-Za-z]\d?',
             ]
+        }
+        self._compiled: Dict[str, List[Pattern]] = {
+            entity_type: [re.compile(p, re.IGNORECASE) for p in patterns]
+            for entity_type, patterns in self.patterns.items()
         }
 
         self._is_available = True
@@ -48,21 +57,24 @@ class RuleBasedExtractor(BaseExtractor):
             return []
 
         entities = []
-        for entity_type, patterns in self.patterns.items():
+        for entity_type, patterns in self._compiled.items():
             for pattern in patterns:
-                for match in re.finditer(pattern, text, re.IGNORECASE):
-                    matched = match.group().strip()
+                for match in pattern.finditer(text):
+                    raw = match.group()
+                    matched = raw.strip()
                     if not matched:
                         continue
-                    entity = Entity(
+                    # Keep offsets consistent with the stripped text.
+                    start = match.start() + (len(raw) - len(raw.lstrip()))
+                    end = start + len(matched)
+                    entities.append(Entity(
                         text=matched,
                         normalized_text=self.normalize_text(matched),
                         entity_type=entity_type,
-                        start=match.start(),
-                        end=match.end(),
+                        start=start,
+                        end=end,
                         confidence=0.7,
                         source='rule_based'
-                    )
-                    entities.append(entity)
+                    ))
 
         return entities
