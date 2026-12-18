@@ -1,12 +1,18 @@
 import asyncio
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import List, Dict, Optional
+from typing import List, Dict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-router = APIRouter()
+from app.auth import get_current_user
+
+# Analysis runs the full model ensemble and analyze-url fetches remote pages:
+# both require a logged-in user (the frontend only calls them after login).
+router = APIRouter(dependencies=[Depends(get_current_user)])
+
+MAX_TEXT_CHARS = 100_000
 
 # Global instances — initialized at startup via app lifespan
 _ner_pipeline = None
@@ -70,7 +76,7 @@ class AnalysisResponse(BaseModel):
 # --- Helpers ---
 
 async def _analyze_sentences(text: str) -> tuple[List[SentenceAnalysis], Dict]:
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     segmenter = get_segmenter()
     pipeline = get_ner_pipeline()
 
@@ -107,8 +113,10 @@ async def _analyze_sentences(text: str) -> tuple[List[SentenceAnalysis], Dict]:
 
 @router.post("/analyze-text", response_model=AnalysisResponse)
 async def analyze_text(request: TextAnalysisRequest):
-    if not request.text or len(request.text) < 10:
+    if not request.text or len(request.text.strip()) < 10:
         raise HTTPException(status_code=400, detail="Text too short (min 10 chars)")
+    if len(request.text) > MAX_TEXT_CHARS:
+        raise HTTPException(status_code=413, detail=f"Text too long (max {MAX_TEXT_CHARS} chars)")
 
     t0 = time.time()
     sentences, stats = await _analyze_sentences(request.text)
@@ -127,15 +135,22 @@ async def analyze_text(request: TextAnalysisRequest):
 async def analyze_url(request: URLAnalysisRequest):
     from app.crawler.extractor import HTMLExtractor
 
+    from app.utils.url_guard import UnsafeURLError, assert_public_http_url
+
     t0 = time.time()
+    try:
+        await assert_public_http_url(request.url)
+    except UnsafeURLError as e:
+        raise HTTPException(status_code=400, detail=f"URL not allowed: {e}") from None
+
     extractor = HTMLExtractor()
-    html = await extractor.fetch_html(request.url)
+    html = await extractor.fetch_html(request.url, public_only=True)
 
     if not html:
         raise HTTPException(status_code=400, detail="Could not fetch URL")
 
     extracted = extractor.extract_clean_text(html)
-    text = extracted["clean_text"]
+    text = (extracted["clean_text"] or "")[:MAX_TEXT_CHARS]
 
     if len(text) < 50:
         raise HTTPException(status_code=400, detail="Extracted text too short")

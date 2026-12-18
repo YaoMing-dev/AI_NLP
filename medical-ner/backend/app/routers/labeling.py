@@ -5,7 +5,7 @@ import json as json_lib
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete as sa_delete
 from sqlalchemy.orm import selectinload
@@ -48,10 +48,16 @@ async def _get_users_with_role(db: AsyncSession, role: str, user_ids: list[str] 
 
 class AnnotationIn(BaseModel):
     entity_type: str
-    start_offset: int
-    end_offset: int
+    start_offset: int = Field(ge=0)
+    end_offset: int = Field(ge=0)
     surface_text: Optional[str] = None
     comment: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _check_span(self):
+        if self.end_offset <= self.start_offset:
+            raise ValueError("end_offset must be greater than start_offset")
+        return self
 
 
 class SubmissionSaveRequest(BaseModel):
@@ -390,6 +396,15 @@ async def save_submission(
     """Save (or submit) current user's annotation for an article.
     Replaces all existing annotations for this user+article.
     """
+    article = await db.get(Article, article_id)
+    if not article:
+        raise HTTPException(status_code=404, detail="Bài viết không tồn tại")
+
+    text_len = len(article.clean_text or "")
+    out_of_range = [a for a in request.annotations if a.end_offset > text_len]
+    if out_of_range:
+        raise HTTPException(status_code=400, detail="Annotation vượt quá độ dài bài viết")
+
     # Get or create submission
     sub_result = await db.execute(
         select(LabelSubmission)
@@ -398,11 +413,14 @@ async def save_submission(
     )
     sub = sub_result.scalar_one_or_none()
 
+    if sub is not None and sub.status == "confirmed":
+        # Reviewer already approved this work; editing would silently change confirmed data.
+        raise HTTPException(status_code=409, detail="Bài đã được duyệt, không thể chỉnh sửa")
+
     if sub is None:
         # Snapshot model predictions once at session start
         predictions = []
-        article = await db.get(Article, article_id)
-        if article and article.clean_text and article.clean_text.strip():
+        if article.clean_text and article.clean_text.strip():
             try:
                 from app.routers.ner import get_ner_pipeline
                 import asyncio
@@ -668,7 +686,7 @@ async def suggest_annotations(
     from app.routers.ner import get_ner_pipeline
     import asyncio
     pipeline = get_ner_pipeline()
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     entities = await loop.run_in_executor(None, pipeline.extract, text)
 
     return {
@@ -778,9 +796,12 @@ async def toggle_blind_mode(
     assignment_id: str,
     body: BlindModeRequest,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ):
-    """Toggle blind mode for a specific assignment."""
+    """Toggle blind mode for a specific assignment (admin only: blind mode exists to
+    hide model suggestions from the labeler, so the labeler must not switch it off)."""
+    if not has_role(user, "admin"):
+        raise HTTPException(status_code=403, detail="Chỉ admin mới có quyền này")
     a = await db.get(LabelAssignment, assignment_id)
     if not a:
         raise HTTPException(status_code=404, detail="Assignment không tồn tại")

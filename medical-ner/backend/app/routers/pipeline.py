@@ -9,7 +9,8 @@ from app.database import get_db
 from app.auth import require_admin
 from app.models.user import User
 
-router = APIRouter()
+# Job status endpoints expose processing details: same admin requirement as starting jobs.
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 pipeline_jobs: dict = {}
 filter_jobs: dict = {}

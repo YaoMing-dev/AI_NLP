@@ -9,8 +9,12 @@ from app.crawler.config import config
 class HTMLExtractor:
     """Extract clean text from HTML"""
 
-    async def fetch_html(self, url: str, timeout: int = 30) -> Optional[str]:
-        """Fetch HTML from URL"""
+    async def fetch_html(self, url: str, timeout: int = 30, public_only: bool = False) -> Optional[str]:
+        """Fetch HTML from URL.
+
+        public_only=True re-checks every request, including redirects, so a
+        user-supplied URL cannot reach internal services.
+        """
         # Full browser-like headers to avoid 406 errors
         headers = {
             "User-Agent": config.user_agent,
@@ -22,7 +26,16 @@ class HTMLExtractor:
             "Upgrade-Insecure-Requests": "1"
         }
         
-        async with httpx.AsyncClient() as client:
+        event_hooks = {}
+        if public_only:
+            from app.utils.url_guard import assert_public_http_url
+
+            async def _guard(request: httpx.Request):
+                await assert_public_http_url(str(request.url))
+
+            event_hooks = {"request": [_guard]}
+
+        async with httpx.AsyncClient(event_hooks=event_hooks) as client:
             try:
                 response = await client.get(
                     url.strip(),  # Remove any trailing spaces

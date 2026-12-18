@@ -2,10 +2,13 @@ import asyncio
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AnyHttpUrl, BaseModel
 
-router = APIRouter()
+from app.auth import require_admin
+
+# Crawling writes to the database and makes the server fetch arbitrary sites: admin only.
+router = APIRouter(dependencies=[Depends(require_admin)])
 
 # In-memory job tracking (production: use Redis/Celery)
 crawl_jobs: dict = {}

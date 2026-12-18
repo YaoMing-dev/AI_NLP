@@ -18,13 +18,28 @@ SSH="ssh -i \"$PEM_KEY\" -o StrictHostKeyChecking=accept-new \"$SERVER\""
 SCP="scp -i \"$PEM_KEY\" -o StrictHostKeyChecking=accept-new"
 
 echo "=== [1/4] Uploading project files ==="
+# Excluded paths are neither uploaded nor deleted on the server (--delete skips them):
+# local virtualenvs, machine-specific config and secrets, the trained model.
 rsync -az --delete \
   --exclude 'node_modules' \
   --exclude '__pycache__' \
   --exclude '.git' \
   --exclude 'backend/data/*.db' \
+  --exclude '.venv*' \
+  --exclude '.env' \
+  --exclude 'backend/.env' \
+  --exclude 'docker-compose.override.yml' \
+  --exclude 'frontend/dist' \
+  --exclude 'backend/models/' \
   -e "ssh -i \"$PEM_KEY\" -o StrictHostKeyChecking=accept-new" \
   ./ "$SERVER:$REMOTE_DIR/"
+
+# Upload a trained model if there is one locally, never deleting the server's copy.
+if [[ -d backend/models/phobert-medical/final_model ]]; then
+  rsync -az \
+    -e "ssh -i \"$PEM_KEY\" -o StrictHostKeyChecking=accept-new" \
+    backend/models/ "$SERVER:$REMOTE_DIR/backend/models/"
+fi
 
 echo "=== [2/4] Setting up server dependencies ==="
 $SSH "
@@ -42,6 +57,12 @@ $SSH "
 echo "=== [3/4] Building and starting containers ==="
 $SSH "
   cd $REMOTE_DIR
+  # docker-compose requires SECRET_KEY; create a random one once and keep it across deploys
+  if ! grep -q '^SECRET_KEY=' .env 2>/dev/null; then
+    echo \"SECRET_KEY=\$(openssl rand -hex 32)\" >> .env
+    chmod 600 .env
+    echo 'Generated SECRET_KEY in .env'
+  fi
   sudo docker compose down --remove-orphans || true
   sudo docker compose build --no-cache
   sudo docker compose up -d
