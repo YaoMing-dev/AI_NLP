@@ -1,0 +1,175 @@
+{
+ "health": {
+  "status": "ok",
+  "version": "1.0.0",
+  "environment": "development"
+ },
+ "login_wrong_password": 401,
+ "login_ok": 200,
+ "no_token_me": 401,
+ "me": {
+  "username": "admin",
+  "role": "admin",
+  "roles": [
+   "admin"
+  ]
+ },
+ "articles_paged": {
+  "status": 200,
+  "total": 1240,
+  "ids": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ]
+ },
+ "article_5": {
+  "status": 200,
+  "url": "https://suckhoedoisong.vn/duoc.htm",
+  "len": 8196
+ },
+ "admin_stats": {
+  "articles": 1240,
+  "sentences": 28653,
+  "entities": {
+   "total": 0,
+   "by_type": {}
+  }
+ },
+ "dashboard_summary": {
+  "submitted": 0,
+  "reviewed": 0,
+  "total_annotations": 0,
+  "annotations_by_type": {}
+ },
+ "users": [
+  "admin"
+ ],
+ "feedback_stats": {
+  "total": 5
+ },
+ "review_queue_as_admin": 403,
+ "ner_without_token": 401,
+ "crawl_history_without_token": 401,
+ "ner_url_internal_target": 400,
+ "ner_text": [
+  {
+   "status": 200,
+   "entities": [
+    [
+     "BODY_PART",
+     "phổi",
+     30,
+     34,
+     "dictionary"
+    ],
+    [
+     "DISEASE",
+     "viêm phổi",
+     25,
+     34,
+     "dictionary+rule_based"
+    ],
+    [
+     "SYMPTOM",
+     "ho có đờm",
+     47,
+     56,
+     "dictionary+rule_based"
+    ],
+    [
+     "SYMPTOM",
+     "sốt cao",
+     36,
+     43,
+     "dictionary+rule_based"
+    ]
+   ]
+  },
+  {
+   "status": 200,
+   "entities": [
+    [
+     "DRUG",
+     "amoxicillin",
+     50,
+     61,
+     "dictionary+rule_based"
+    ],
+    [
+     "DRUG",
+     "paracetamol",
+     37,
+     48,
+     "dictionary"
+    ],
+    [
+     "TEST",
+     "chụp X-quang",
+     16,
+     28,
+     "dictionary"
+    ]
+   ]
+  },
+  {
+   "status": 200,
+   "entities": [
+    [
+     "DISEASE",
+     "tiểu đường",
+     11,
+     21,
+     "dictionary+rule_based"
+    ],
+    [
+     "DRUG",
+     "insulin",
+     64,
+     71,
+     "dictionary"
+    ],
+    [
+     "TEST",
+     "xét nghiệm máu",
+     33,
+     47,
+     "dictionary"
+    ]
+   ]
+  },
+  {
+   "status": 200,
+   "entities": [
+    [
+     "BODY_PART",
+     "tim",
+     15,
+     18,
+     "dictionary"
+    ],
+    [
+     "TREATMENT",
+     "phẫu thuật",
+     4,
+     14,
+     "dictionary+rule_based"
+    ],
+    [
+     "TREATMENT",
+     "vật lý trị liệu",
+     35,
+     50,
+     "dictionary+rule_based"
+    ]
+   ]
+  }
+ ],
+ "ner_url": {
+  "status": 200,
+  "has_sentences": true,
+  "has_entities": true
+ }
+}

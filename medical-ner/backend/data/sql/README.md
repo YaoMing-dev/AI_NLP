@@ -17,6 +17,10 @@
 
 ## 🚀 How to Import Data
 
+> ⚠️ **Use `scripts/import_dump.sh`** (from `medical-ner/backend`). The dump is data-only and
+> predates the current schema; importing it directly with `psql -f` leaves the database in a
+> state the API cannot read (HTTP 500). The manual options below are kept for reference only.
+
 ### Prerequisites
 
 1. PostgreSQL 14+ installed

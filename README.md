@@ -1015,23 +1015,21 @@ GRANT ALL ON SCHEMA public TO medical_user;
 
 We provide a **full database dump** with 1,240 articles and 28,653 sentences:
 
+> ⚠️ The dump is **data-only** and was taken from an older schema. Do **not** load it
+> with plain `psql -f`: the API then fails with HTTP 500 (enum casing, old `corrections`
+> columns, unknown alembic revision). Use the import script, which creates the schema
+> with alembic and adapts the data in a single transaction.
+
 ```bash
-cd medical-ner/backend/data/sql
+cd medical-ner/backend          # venv active, .env configured (Step 3)
 
-# Set password
-export PGPASSWORD='change_me'  # Linux/Mac
-# OR
-$env:PGPASSWORD='change_me'    # Windows PowerShell
+# Postgres from docker-compose (default)
+scripts/import_dump.sh data/sql/medical_ner_data.sql
 
-# Import data (~3-5 minutes for 570 MB)
-psql -U medical_user -h localhost -d medical_ner -f medical_ner_data.sql
+# ...or a local PostgreSQL
+PSQL="psql -h localhost -U medical_user -d medical_ner" scripts/import_dump.sh data/sql/medical_ner_data.sql
 
-# Verify import
-psql -U medical_user -h localhost -d medical_ner -c "
-SELECT 'articles' as table, COUNT(*) as rows FROM articles
-UNION ALL
-SELECT 'sentences', COUNT(*) FROM sentences;
-"
+python scripts/seed_admin.py    # creates admin / admin123 — change it after first login
 ```
 
 Expected output:
@@ -1132,7 +1130,7 @@ docker-compose up -d
 # - postgres: localhost:5432
 
 # Import data into Docker postgres
-docker exec -i medical-ner-postgres psql -U medical_user -d medical_ner < backend/data/sql/medical_ner_data.sql
+(cd backend && scripts/import_dump.sh data/sql/medical_ner_data.sql)
 ```
 
 ---
